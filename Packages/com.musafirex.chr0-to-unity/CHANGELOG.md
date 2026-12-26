@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.0-preview.13] - 2026-12-26
+
+- Fix external BRRES rig loading during the Unity refresh loop (observed on em010.brres): remove AssetImporter.GetAtPath from OnImportAsset and register a rig artifact dependency.
+- Read the model's existing saved unitsToMeters from its .meta file once per motion archive, using invariant numeric parsing and the original scale clamp. Preserve embedded clip scaling and ordinary non-BRRES rig scale 1.
+- Add Edit Mode regression tests for external scale metadata parsing. Keep clip reduction, frame range, loop behavior, rig settings and importer revision unchanged. Reimport affected motion archives after updating; actual Unity refresh verification is pending.
+
 ## [0.8.0-preview.12] - 2026-12-26
 
 - Fix invalid 33-character GUID in Tests.meta (Unity requires 32 hexadecimal characters). No importer, rig, animation or test code changes.

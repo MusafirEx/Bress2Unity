@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Globalization;
 using UnityEditor;
 using UnityEditor.AssetImporters;
 using UnityEngine;
@@ -465,11 +466,18 @@ namespace MusafirEx.Brres
                 {
                     // An external BRRES rig's rest pose and scale affect the
                     // generated clips, so changes to that rig must reimport them.
+                    float externalRigScale=1f;
                     if(animationRig!=null)
                     {
                         string rigAssetPath=AssetDatabase.GetAssetPath(animationRig);
                         if(!string.IsNullOrEmpty(rigAssetPath) && rigAssetPath!=context.assetPath)
-                            context.DependsOnSourceAsset(rigAssetPath);
+                        {
+                            // The serialized rig reference is already supplied by Unity.
+                            // Register the imported rig as a dependency without forcing
+                            // AssetImporter.GetAtPath / LoadAssetAtPath during refresh.
+                            context.DependsOnArtifact(rigAssetPath);
+                            externalRigScale=ReadExternalRigScale(rigAssetPath,warnings);
+                        }
                     }
                     var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     int clipSerial = 0;
@@ -494,19 +502,10 @@ namespace MusafirEx.Brres
                             string unique = clipName;
                             for(int suffix=1;!usedNames.Add(unique);suffix++) unique=clipName+"_"+suffix;
                             int mapped;
-                            // Only embedded CHR0 bound to a model imported from THIS BRRES
-                            // inherits its model scale. An external rig may use a
-                            // different import scale, so preserve its old behavior.
-                            float clipPositionScale = rig!=null && modelRoots.Contains(rig)
-                                ? effectiveScale : 1f;
-                            if(rig!=null && !modelRoots.Contains(rig))
-                            {
-                                string rigPath=AssetDatabase.GetAssetPath(rig);
-                                var externalImporter=AssetImporter.GetAtPath(rigPath) as BrresNativeImporter;
-                                if(externalImporter!=null && !float.IsNaN(externalImporter.unitsToMeters) &&
-                                   !float.IsInfinity(externalImporter.unitsToMeters))
-                                    clipPositionScale=Mathf.Clamp(externalImporter.unitsToMeters,0.000001f,10000f);
-                            }
+                            // Embedded clips use this model's scale; external clips use
+                            // the external BRRES model's saved importer scale.
+                            float clipPositionScale=rig!=null && modelRoots.Contains(rig)
+                                ? effectiveScale : (rig!=null?externalRigScale:1f);
                             bool alignToRest=animationTranslationMode==BrresChr0TranslationMode.AlignFirstFrameToRestPose;
                             BrresClipOverride clipOverride=animationClipOverrides==null?null:
                                 animationClipOverrides.Find(item=>item!=null && item.key==entry.key);
@@ -565,6 +564,70 @@ namespace MusafirEx.Brres
                 throw;
             }
         }
+        // Read only the saved scalar from a BRRES/MDL0 importer's .meta file.
+        // Never obtain the other AssetImporter or force-import its asset from
+        // OnImportAsset; that may recursively load an asset scheduled for refresh.
+        private static float ReadExternalRigScale(string assetPath,List<string> warnings)
+        {
+            string extension=Path.GetExtension(assetPath);
+            if(!string.Equals(extension,".brres",StringComparison.OrdinalIgnoreCase) &&
+               !string.Equals(extension,".mdl0",StringComparison.OrdinalIgnoreCase))return 1f;
+            try
+            {
+                string physicalPath=assetPath;
+                // Embedded packages have a project-relative filesystem path,
+                // but registry / Git packages may live in PackageCache.
+                if(!File.Exists(physicalPath+".meta") &&
+                    assetPath.StartsWith("Packages/",StringComparison.Ordinal))
+                {
+                    var package=UnityEditor.PackageManager.PackageInfo.FindForAssetPath(assetPath);
+                    if(package!=null && !string.IsNullOrEmpty(package.assetPath) &&
+                        assetPath.StartsWith(package.assetPath+"/",StringComparison.Ordinal))
+                        physicalPath=Path.Combine(package.resolvedPath,assetPath.Substring(package.assetPath.Length+1));
+                }
+                float scale;
+                if(File.Exists(physicalPath+".meta") &&
+                   TryReadExternalScale(File.ReadLines(physicalPath+".meta"),out scale))
+                    return scale;
+            }
+            catch(Exception ex)
+            {
+                warnings.Add("CHR0: Could not read external rig scale for '"+assetPath+"': "+ex.Message);
+                return 1f;
+            }
+            warnings.Add("CHR0: Saved BRRES scale unavailable for '"+assetPath+"'; using scale 1. Check the model importer settings.");
+            return 1f;
+        }
+
+        // Unity serializes the existing unitsToMeters field directly beneath
+        // ScriptedImporter. Require that section and its direct child rather than
+        // matching a nested, unrelated field. Parse independently of OS locale.
+        internal static bool TryReadExternalScale(IEnumerable<string> lines,out float scale)
+        {
+            scale=1f;
+            bool inImporter=false;
+            foreach(string line in lines)
+            {
+                if(string.IsNullOrWhiteSpace(line) || line.TrimStart().StartsWith("#",StringComparison.Ordinal))continue;
+                if(!char.IsWhiteSpace(line[0]))
+                {
+                    inImporter=string.Equals(line.TrimEnd(),"ScriptedImporter:",StringComparison.Ordinal);
+                    continue;
+                }
+                const string prefix="  unitsToMeters:";
+                if(!inImporter || !line.StartsWith(prefix,StringComparison.Ordinal))continue;
+                string value=line.Substring(prefix.Length).Trim();
+                int comment=value.IndexOf('#');
+                if(comment>=0)value=value.Substring(0,comment).Trim();
+                float parsed;
+                if(!float.TryParse(value,NumberStyles.Float,CultureInfo.InvariantCulture,out parsed) ||
+                    float.IsNaN(parsed) || float.IsInfinity(parsed))return false;
+                scale=Mathf.Clamp(parsed,0.000001f,10000f);
+                return true;
+            }
+            return false;
+        }
+
         private static void ReverseTriangleWinding(int[] triangles)
         {
             for(int i=0;i+2<triangles.Length;i+=3)

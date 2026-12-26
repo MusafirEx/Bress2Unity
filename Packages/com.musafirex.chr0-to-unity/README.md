@@ -1,6 +1,6 @@
 # Bress2Unity — BRRES / CHR0 Importer (Unity UPM)
 
-**Version 0.8.0-preview.12 — Unity 2022.3 LTS, Editor-only**
+**Version 0.8.0-preview.13 — Unity 2022.3 LTS, Editor-only**
 
 **External CHR0 rig binding (preview.7):** On animation-only BRRES such as `mot_em028.brres`, set **Animations → External Animation Rig** to the matching imported `em028.brres` model asset. If the model prefab wraps an Animator child, the imported clip binds relative to that Animator automatically (not `em028/...`). If `AR-00` / `AR-01` jump away from their rest positions, set **Translation Position Mode** to **Align First Frame To Rest Pose**, and **Align These Bones** to `AR-00, AR-01`. The alignment is opt-in and changes position only, preserving each track's frame-to-frame displacement. Press **Apply** to regenerate clips. For `mot_em029` use `em029` analogously.
 
@@ -39,6 +39,12 @@ For the separately maintained, optional experimental MOT/GNTA tool, use [Experim
 
 **Upgrade notes:** If the same package is already installed under the previous Git URL without `#main`, replace the dependency rather than adding a duplicate. Refresh/Update the Git dependency as needed because Unity records its resolved commit in `packages-lock.json`. If you previously copied `CHR0ToUnityAnimConverter.cs` into `Assets`, remove the duplicate standalone script to avoid class conflicts.
 
+
+### External rig refresh-loop fix — preview.13
+
+Animation-only BRRES imports no longer call AssetImporter.GetAtPath on the linked model while Unity is importing. The importer registers an artifact dependency on the linked rig and reads its saved BRRES model Scale (unitsToMeters) from its .meta file once per archive, without loading the other importer. Normal prefab/FBX rigs retain scale 1. Missing or invalid BRRES metadata falls back to 1 with an import warning. Embedded model/CHR0 scaling is unchanged.
+
+Update the UPM package, let Unity finish refreshing, then reimport the affected motion archive. Importer revision remains 10 to avoid forcing an entire project refresh. Unity playback and refresh behavior after installation still require verification.
 
 ### Per-animation frame range and loop — preview.11
 
