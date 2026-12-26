@@ -4,7 +4,7 @@
 
 [![Unity 2022.3](https://img.shields.io/badge/Unity-2022.3%20LTS-222222)](https://unity.com/releases/editor/whats-new/2022.3)
 [![UPM Git package](https://img.shields.io/badge/UPM-Git%20package-blue)](https://docs.unity3d.com/2022.3/Documentation/Manual/upm-ui-giturl.html)
-[![Version](https://img.shields.io/badge/version-0.8.0--preview.11-orange)](Packages/com.musafirex.chr0-to-unity/package.json)
+[![Version](https://img.shields.io/badge/version-0.8.0--preview.12-orange)](Packages/com.musafirex.chr0-to-unity/package.json)
 
 Import Nintendo Wii **BRRES / MDL0** models, their embedded **TEX0** textures, skeletons, basic materials, and **CHR0** animations directly into Unity. Bress2Unity is an **Editor-only preview** package: some Wii formats and exact GX/TEV rendering are not yet supported.
 
@@ -18,7 +18,7 @@ https://github.com/MusafirEx/Bress2Unity.git?path=/Packages/com.musafirex.chr0-t
 
 The Git URL above is **for Unity Package Manager, not a web page to open in the browser**. You must have [Git](https://git-scm.com/downloads) installed and accessible on `PATH`.
 
-**Package ID:** `com.musafirex.chr0-to-unity` · **Unity:** 2022.3 LTS · **Package version:** `0.8.0-preview.11`
+**Package ID:** `com.musafirex.chr0-to-unity` · **Unity:** 2022.3 LTS · **Package version:** `0.8.0-preview.12`
 
 Alternatively, add this entry **inside the existing `dependencies` object** in your Unity project's `Packages/manifest.json`:
 

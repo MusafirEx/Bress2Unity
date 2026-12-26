@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.8.0-preview.12] - 2026-12-26
+
+- Fix invalid 33-character GUID in Tests.meta (Unity requires 32 hexadecimal characters). No importer, rig, animation or test code changes.
+- Unity RTS Editor log confirmed preview.11's main Editor assembly compiled successfully; update to this package to resolve the metadata error.
+
 ## [0.8.0-preview.11] - 2026-12-26
 
 - Add a filterable source CHR0 animation list to Animations with per-clip inclusive Start / End frame, duration, Global/On/Off loop and Reset controls.

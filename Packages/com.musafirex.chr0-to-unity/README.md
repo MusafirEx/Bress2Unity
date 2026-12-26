@@ -1,6 +1,6 @@
 # Bress2Unity — BRRES / CHR0 Importer (Unity UPM)
 
-**Version 0.8.0-preview.11 — Unity 2022.3 LTS, Editor-only**
+**Version 0.8.0-preview.12 — Unity 2022.3 LTS, Editor-only**
 
 **External CHR0 rig binding (preview.7):** On animation-only BRRES such as `mot_em028.brres`, set **Animations → External Animation Rig** to the matching imported `em028.brres` model asset. If the model prefab wraps an Animator child, the imported clip binds relative to that Animator automatically (not `em028/...`). If `AR-00` / `AR-01` jump away from their rest positions, set **Translation Position Mode** to **Align First Frame To Rest Pose**, and **Align These Bones** to `AR-00, AR-01`. The alignment is opt-in and changes position only, preserving each track's frame-to-frame displacement. Press **Apply** to regenerate clips. For `mot_em029` use `em029` analogously.
 
