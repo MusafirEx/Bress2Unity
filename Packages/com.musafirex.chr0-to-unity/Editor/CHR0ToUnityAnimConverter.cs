@@ -338,9 +338,16 @@ public sealed class CHR0ToUnityAnimConverter : EditorWindow
                         z[f] = unityBindPos.z + (z[f] - firstZ);
                     }
                 }
-                WriteCurve(bindings, curves, path, "m_LocalPosition.x", x, fps);
-                WriteCurve(bindings, curves, path, "m_LocalPosition.y", y, fps);
-                WriteCurve(bindings, curves, path, "m_LocalPosition.z", z, fps);
+                bool rebasePosition = rebaseTranslation &&
+                    (rebaseBones.Count == 0 || rebaseBones.Contains(bone.Name));
+                WriteCurve(bindings, curves, path, "m_LocalPosition.x", x, fps,
+                    bone.SparseKeys[6], (axis == 0 ? -1f : 1f) * positionScale,
+                    rebasePosition);
+                WriteCurve(bindings, curves, path, "m_LocalPosition.y", y, fps,
+                    bone.SparseKeys[7], positionScale, rebasePosition);
+                WriteCurve(bindings, curves, path, "m_LocalPosition.z", z, fps,
+                    bone.SparseKeys[8], (axis == 1 ? -1f : 1f) * positionScale,
+                    rebasePosition);
             }
             if (bone.HasChannels(0, 3))
             {
@@ -351,9 +358,9 @@ public sealed class CHR0ToUnityAnimConverter : EditorWindow
                     y[f] = bone.Value(1, f, bindScale.y);
                     z[f] = bone.Value(2, f, bindScale.z);
                 }
-                WriteCurve(bindings, curves, path, "m_LocalScale.x", x, fps);
-                WriteCurve(bindings, curves, path, "m_LocalScale.y", y, fps);
-                WriteCurve(bindings, curves, path, "m_LocalScale.z", z, fps);
+                WriteCurve(bindings, curves, path, "m_LocalScale.x", x, fps, bone.SparseKeys[0]);
+                WriteCurve(bindings, curves, path, "m_LocalScale.y", y, fps, bone.SparseKeys[1]);
+                WriteCurve(bindings, curves, path, "m_LocalScale.z", z, fps, bone.SparseKeys[2]);
             }
             if (bone.HasChannels(3, 3))
             {
@@ -401,30 +408,72 @@ public sealed class CHR0ToUnityAnimConverter : EditorWindow
             cx * cy * cz + sx * sy * sz);
     }
 
-    private static void WriteCurve(List<EditorCurveBinding> bindings, List<AnimationCurve> curves, string path, string property, float[] samples, float fps)
+    private static void WriteCurve(List<EditorCurveBinding> bindings, List<AnimationCurve> curves,
+        string path, string property, float[] samples, float fps, AnimKey[] sparseKeys = null,
+        float scalar = 1f, bool positionRebased = false)
     {
         if (samples == null || samples.Length == 0) return;
-        // Collapse constant curves from hundreds of keys to just 1-2 keys.
-        bool constant = true;
-        float first = samples[0];
-        for (int i = 1; i < samples.Length; i++)
-            if (Mathf.Abs(samples[i] - first) > 0.000001f) { constant = false; break; }
         AnimationCurve curve;
-        if (constant)
+        // For CHR0 I4/I6/I12, retain original keyframe times AND original Hermite
+        // tangents. CHR0 stores derivatives per source frame; Unity uses seconds.
+        // The first-frame position rebase only adds a constant offset, leaving
+        // tangents unchanged. Reflection and unit scaling apply to both.
+        if (sparseKeys != null && sparseKeys.Length > 0)
         {
-            if (samples.Length == 1) curve = new AnimationCurve(new Keyframe(0f, first));
-            else curve = new AnimationCurve(new Keyframe(0f, first), new Keyframe((samples.Length - 1) / fps, first));
+            var keys = new Keyframe[sparseKeys.Length];
+            float offset = positionRebased ? samples[0] - sparseKeys[0].Value * scalar : 0f;
+            for (int i = 0; i < sparseKeys.Length; i++)
+            {
+                AnimKey sourceKey = sparseKeys[i];
+                float tangent = sourceKey.Tangent * scalar * fps;
+                keys[i] = new Keyframe(sourceKey.Frame / fps,
+                    sourceKey.Value * scalar + offset, tangent, tangent);
+            }
+            // Looping CHR0 can interpolate from the last stored key to an
+            // implicit first-value key at the final frame (Hermite wrap).
+            // Append that implicit key, not all intermediate frame samples.
+            int lastFrame = samples.Length - 1;
+            if (lastFrame > sparseKeys[sparseKeys.Length - 1].Frame)
+            {
+                var extended = new Keyframe[keys.Length + 1];
+                Array.Copy(keys, extended, keys.Length);
+                float value = samples[lastFrame];
+                float tangent = 0f;
+                if (Mathf.Abs(value - samples[0]) < 0.000001f)
+                    tangent = sparseKeys[0].Tangent * scalar * fps;
+                extended[extended.Length - 1] =
+                    new Keyframe(lastFrame / fps, value, tangent, tangent);
+                keys = extended;
+            }
+            curve = new AnimationCurve(keys);
         }
         else
         {
-            var keys = new Keyframe[samples.Length];
-            for (int i = 0; i < samples.Length; i++)
+            // CHR0 L1/L2/L4 are densely sampled in the source. Keep original
+            // dense samples rather than inventing sparse source key times.
+            bool constant = true;
+            float first = samples[0];
+            for (int i = 1; i < samples.Length; i++)
+                if (Mathf.Abs(samples[i] - first) > 0.000001f) { constant = false; break; }
+            if (constant)
             {
-                float before = i == 0 ? (samples[1] - samples[0]) * fps : (samples[i] - samples[i - 1]) * fps;
-                float after = i + 1 == samples.Length ? (samples[i] - samples[i - 1]) * fps : (samples[i + 1] - samples[i]) * fps;
-                keys[i] = new Keyframe(i / fps, samples[i], before, after);
+                if (samples.Length == 1) curve = new AnimationCurve(new Keyframe(0f, first));
+                else curve = new AnimationCurve(new Keyframe(0f, first),
+                    new Keyframe((samples.Length - 1) / fps, first));
             }
-            curve = new AnimationCurve(keys);
+            else
+            {
+                var keys = new Keyframe[samples.Length];
+                for (int i = 0; i < samples.Length; i++)
+                {
+                    float before = i == 0 ? (samples[1] - samples[0]) * fps :
+                        (samples[i] - samples[i - 1]) * fps;
+                    float after = i + 1 == samples.Length ? (samples[i] - samples[i - 1]) * fps :
+                        (samples[i + 1] - samples[i]) * fps;
+                    keys[i] = new Keyframe(i / fps, samples[i], before, after);
+                }
+                curve = new AnimationCurve(keys);
+            }
         }
         bindings.Add(EditorCurveBinding.FloatCurve(path, typeof(Transform), property));
         curves.Add(curve);
@@ -441,6 +490,9 @@ public sealed class CHR0ToUnityAnimConverter : EditorWindow
     {
         public string Name;
         public readonly float[][] Channels = new float[9][];
+        // CHR0 sparse track keys (frame, value, tangent) must survive decoding.
+        // Dense L1/L2/L4 tracks intentionally have no sparse key list.
+        public readonly AnimKey[][] SparseKeys = new AnimKey[9][];
         public bool HasChannels(int start, int length)
         {
             for (int i = start; i < start + length; i++) if (Channels[i] != null) return true;
@@ -484,15 +536,23 @@ public sealed class CHR0ToUnityAnimConverter : EditorWindow
                 if (isotropic)
                 {
                     bool fixedValue = ((code >> (13 + baseIndex + 2)) & 1) != 0;
-                    float[] vals = ReadAxis(b, entry, ref cursor, fixedValue, format, frames, loop);
-                    for (int axis = 0; axis < 3; axis++) bone.Channels[baseIndex + axis] = vals;
+                    AnimKey[] sparse;
+                    float[] vals = ReadAxis(b, entry, ref cursor, fixedValue, format, frames, loop, out sparse);
+                    for (int axis = 0; axis < 3; axis++)
+                    {
+                        bone.Channels[baseIndex + axis] = vals;
+                        bone.SparseKeys[baseIndex + axis] = sparse;
+                    }
                 }
                 else
                 {
                     for (int axis = 0; axis < 3; axis++)
                     {
                         bool fixedValue = ((code >> (13 + baseIndex + axis)) & 1) != 0;
-                        bone.Channels[baseIndex + axis] = ReadAxis(b, entry, ref cursor, fixedValue, format, frames, loop);
+                        AnimKey[] sparse;
+                        bone.Channels[baseIndex + axis] = ReadAxis(b, entry, ref cursor,
+                            fixedValue, format, frames, loop, out sparse);
+                        bone.SparseKeys[baseIndex + axis] = sparse;
                     }
                 }
             }
@@ -501,8 +561,9 @@ public sealed class CHR0ToUnityAnimConverter : EditorWindow
         return result;
     }
 
-    private static float[] ReadAxis(byte[] b, int entry, ref int cursor, bool constant, int format, int frames, bool loop)
+    private static float[] ReadAxis(byte[] b, int entry, ref int cursor, bool constant, int format, int frames, bool loop, out AnimKey[] sparse)
     {
+        sparse = null;
         CheckedIndex(b, cursor, 4);
         if (constant)
         {
@@ -514,12 +575,14 @@ public sealed class CHR0ToUnityAnimConverter : EditorWindow
         }
         uint relativeOffset = U32(b, cursor);
         cursor += 4;
-        return DecodeAxisData(b, CheckedIndex(b, (long)entry + relativeOffset, 8), format, frames, loop);
+        return DecodeAxisData(b, CheckedIndex(b, (long)entry + relativeOffset, 8),
+            format, frames, loop, out sparse);
     }
 
     private struct AnimKey { public int Frame; public float Value, Tangent; public AnimKey(int f, float v, float t) { Frame = f; Value = v; Tangent = t; } }
-    private static float[] DecodeAxisData(byte[] b, int pos, int format, int frames, bool loop)
+    private static float[] DecodeAxisData(byte[] b, int pos, int format, int frames, bool loop, out AnimKey[] sparse)
     {
+        sparse = null;
         var samples = new float[frames];
         if (format == 5) // L4: dense big-endian floats, no header.
         {
@@ -560,6 +623,7 @@ public sealed class CHR0ToUnityAnimConverter : EditorWindow
                     src[i] = new AnimKey((int)F32(b, p), F32(b, p + 4), F32(b, p + 8));
             }
             Hermite(samples, src, loop);
+            sparse = src;
         }
         else throw new NotSupportedException("Invalid CHR0 channel format " + format);
         for (int i = 0; i < frames; i++)
