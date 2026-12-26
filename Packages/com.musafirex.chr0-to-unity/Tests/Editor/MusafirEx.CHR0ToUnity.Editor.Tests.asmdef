@@ -1,0 +1,13 @@
+{
+  "name": "MusafirEx.CHR0ToUnity.Editor.Tests",
+  "references": [
+    "MusafirEx.CHR0ToUnity.Editor"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false
+}

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0-preview.9] - 2026-12-26
+
+- Replace preview.8 direct source-key/tangent conversion with adaptive reduction of preview.7's fully decoded and rig-adjusted samples to avoid non-loop tail overshoot and off-pose interpolation.
+- Use shared vector/quaternion key times, linear segment tangents, strict local-space error bounds, scale sign-change protection, and dense fallback when Unity curve evaluation exceeds the tolerance. Preserve first/last samples, duration and loop settings.
+- No BRRES decoder, skeleton, rig, bind-pose, shader or importer revision changes. Reimport affected BRRES assets manually after the Git UPM update.
+- Add Unity Edit Mode regression tests for position, scale, rotation, endpoints and non-loop holds. Independent numeric simulation passed; Unity compilation and playback of real BRRES assets still require verification.
+
 ## [0.8.0-preview.8] - 2026-12-26
 
 - Preserve source CHR0 I4/I6/I12 key times, values, and Hermite tangents when building Unity scale and translation curves.

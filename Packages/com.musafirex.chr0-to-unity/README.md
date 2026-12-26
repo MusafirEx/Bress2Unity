@@ -1,6 +1,6 @@
 # Bress2Unity — BRRES / CHR0 Importer (Unity UPM)
 
-**Version 0.8.0-preview.8 — Unity 2022.3 LTS, Editor-only**
+**Version 0.8.0-preview.9 — Unity 2022.3 LTS, Editor-only**
 
 **External CHR0 rig binding (preview.7):** On animation-only BRRES such as `mot_em028.brres`, set **Animations → External Animation Rig** to the matching imported `em028.brres` model asset. If the model prefab wraps an Animator child, the imported clip binds relative to that Animator automatically (not `em028/...`). If `AR-00` / `AR-01` jump away from their rest positions, set **Translation Position Mode** to **Align First Frame To Rest Pose**, and **Align These Bones** to `AR-00, AR-01`. The alignment is opt-in and changes position only, preserving each track's frame-to-frame displacement. Press **Apply** to regenerate clips. For `mot_em029` use `em029` analogously.
 
@@ -39,6 +39,14 @@ For the separately maintained, optional experimental MOT/GNTA tool, use [Experim
 
 **Upgrade notes:** If the same package is already installed under the previous Git URL without `#main`, replace the dependency rather than adding a duplicate. Refresh/Update the Git dependency as needed because Unity records its resolved commit in `packages-lock.json`. If you previously copied `CHR0ToUnityAnimConverter.cs` into `Assets`, remove the duplicate standalone script to avoid class conflicts.
 
+
+### Adaptive CHR0 keyframe reduction — preview.9
+
+Preview.9 restores preview.7's decoded pose sampling, including external-rig translation scaling, optional rest-pose alignment and loop endpoints. It no longer writes raw CHR0 Hermite tangents directly to Unity curves (preview.8 could introduce overshoot on a non-looping hold).
+
+Position, scale and sign-continuous quaternion rotation are reduced as separate vector groups, retaining shared component key times within each group. The reduction checks every original frame with conservative local-space tolerances: position vector error 0.00001 Unity units, scale component error at most 0.000001 absolute and relative, quaternion component-vector error 0.0001. The first/last samples, scale sign changes and short rotation arcs are protected. Linear tangents avoid overshoot; unsafe reductions fall back to frame-sampled curves. Complex tracks may still require a key on every frame. The tolerances are local-space bounds, not a guarantee of zero accumulated skinning error.
+
+After updating the Git dependency, right-click the affected animation-only BRRES asset and select **Reimport** (or change an importer setting and click **Apply**). The importer revision remains unchanged to avoid forcing a project-wide reimport. Verify the model is still linked in **External Animation Rig** and scrub the clips against the preview.7 pose. This does not change rig import, bind poses, model scaling or the source decoder.
 
 ## EMD2Unity-style Model Scale — v0.8.0-preview.5
 

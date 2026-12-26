@@ -4,7 +4,7 @@
 
 [![Unity 2022.3](https://img.shields.io/badge/Unity-2022.3%20LTS-222222)](https://unity.com/releases/editor/whats-new/2022.3)
 [![UPM Git package](https://img.shields.io/badge/UPM-Git%20package-blue)](https://docs.unity3d.com/2022.3/Documentation/Manual/upm-ui-giturl.html)
-[![Version](https://img.shields.io/badge/version-0.8.0--preview.8-orange)](Packages/com.musafirex.chr0-to-unity/package.json)
+[![Version](https://img.shields.io/badge/version-0.8.0--preview.9-orange)](Packages/com.musafirex.chr0-to-unity/package.json)
 
 Import Nintendo Wii **BRRES / MDL0** models, their embedded **TEX0** textures, skeletons, basic materials, and **CHR0** animations directly into Unity. Bress2Unity is an **Editor-only preview** package: some Wii formats and exact GX/TEV rendering are not yet supported.
 
@@ -18,7 +18,7 @@ https://github.com/MusafirEx/Bress2Unity.git?path=/Packages/com.musafirex.chr0-t
 
 The Git URL above is **for Unity Package Manager, not a web page to open in the browser**. You must have [Git](https://git-scm.com/downloads) installed and accessible on `PATH`.
 
-**Package ID:** `com.musafirex.chr0-to-unity` · **Unity:** 2022.3 LTS · **Package version:** `0.8.0-preview.8`
+**Package ID:** `com.musafirex.chr0-to-unity` · **Unity:** 2022.3 LTS · **Package version:** `0.8.0-preview.9`
 
 Alternatively, add this entry **inside the existing `dependencies` object** in your Unity project's `Packages/manifest.json`:
 
@@ -71,6 +71,14 @@ The underlying serialized property is still `unitsToMeters`, so previously confi
 - **Separate model/animation files:** Place the model in a Scene and use **Tools → MH → CHR0 from BRRES...**; select the appropriate model hierarchy, analyze the clips, then export `.anim` files.
 
 Only supported **CHR0 v5** animations are decoded by the current importer; SRT0, PAT0 and VIS0 are not automatically converted.
+
+### Adaptive CHR0 keyframe reduction — preview.9
+
+Preview.9 restores preview.7's decoded pose sampling, including external-rig translation scaling, optional rest-pose alignment and loop endpoints. It no longer writes raw CHR0 Hermite tangents directly to Unity curves (preview.8 could introduce overshoot on a non-looping hold).
+
+Position, scale and sign-continuous quaternion rotation are reduced as separate vector groups, retaining shared component key times within each group. The reduction checks every original frame with conservative local-space tolerances: position vector error 0.00001 Unity units, scale component error at most 0.000001 absolute and relative, quaternion component-vector error 0.0001. The first/last samples, scale sign changes and short rotation arcs are protected. Linear tangents avoid overshoot; unsafe reductions fall back to frame-sampled curves. Complex tracks may still require a key on every frame. The tolerances are local-space bounds, not a guarantee of zero accumulated skinning error.
+
+After updating the Git dependency, right-click the affected animation-only BRRES asset and select **Reimport** (or change an importer setting and click **Apply**). The importer revision remains unchanged to avoid forcing a project-wide reimport. Verify the model is still linked in **External Animation Rig** and scrub the clips against the preview.7 pose. This does not change rig import, bind poses, model scaling or the source decoder.
 
 ### Animation-only BRRES with a matching external model
 
