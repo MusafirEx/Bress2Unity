@@ -213,6 +213,30 @@ public sealed class CHR0ToUnityAnimConverter : EditorWindow
         return names;
     }
 
+    // Diagnostic only: identify candidates with changing horizontal position or
+    // yaw in decoded CHR0. Never modify source samples or exported clips.
+    internal static void FindEmbeddedMotionBones(byte[] bytes, HashSet<string> candidates,
+        HashSet<string> result)
+    {
+        Chr0Clip decoded=DecodeChr0(bytes);
+        foreach(Chr0Bone bone in decoded.Bones)
+        {
+            if(!candidates.Contains(bone.Name) || result.Contains(bone.Name))continue;
+            foreach(int axis in new[] { 4, 6, 8 })
+            {
+                float[] values=bone.Channels[axis];
+                if(values==null || values.Length<2)continue;
+                for(int f=1;f<values.Length;f++)
+                    if(Mathf.Abs(values[f]-values[0])>0.00001f)
+                    {
+                        result.Add(bone.Name);
+                        break;
+                    }
+                if(result.Contains(bone.Name))break;
+            }
+        }
+    }
+
     internal static int CountEmbeddedBoneMatches(byte[] bytes, GameObject root)
     {
         root = ResolveAnimationRoot(root);

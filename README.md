@@ -4,7 +4,7 @@
 
 [![Unity 2022.3](https://img.shields.io/badge/Unity-2022.3%20LTS-222222)](https://unity.com/releases/editor/whats-new/2022.3)
 [![UPM Git package](https://img.shields.io/badge/UPM-Git%20package-blue)](https://docs.unity3d.com/2022.3/Documentation/Manual/upm-ui-giturl.html)
-[![Version](https://img.shields.io/badge/version-0.8.0--preview.9-orange)](Packages/com.musafirex.chr0-to-unity/package.json)
+[![Version](https://img.shields.io/badge/version-0.8.0--preview.10-orange)](Packages/com.musafirex.chr0-to-unity/package.json)
 
 Import Nintendo Wii **BRRES / MDL0** models, their embedded **TEX0** textures, skeletons, basic materials, and **CHR0** animations directly into Unity. Bress2Unity is an **Editor-only preview** package: some Wii formats and exact GX/TEV rendering are not yet supported.
 
@@ -18,7 +18,7 @@ https://github.com/MusafirEx/Bress2Unity.git?path=/Packages/com.musafirex.chr0-t
 
 The Git URL above is **for Unity Package Manager, not a web page to open in the browser**. You must have [Git](https://git-scm.com/downloads) installed and accessible on `PATH`.
 
-**Package ID:** `com.musafirex.chr0-to-unity` · **Unity:** 2022.3 LTS · **Package version:** `0.8.0-preview.9`
+**Package ID:** `com.musafirex.chr0-to-unity` · **Unity:** 2022.3 LTS · **Package version:** `0.8.0-preview.10`
 
 Alternatively, add this entry **inside the existing `dependencies` object** in your Unity project's `Packages/manifest.json`:
 
@@ -71,6 +71,14 @@ The underlying serialized property is still `unitsToMeters`, so previously confi
 - **Separate model/animation files:** Place the model in a Scene and use **Tools → MH → CHR0 from BRRES...**; select the appropriate model hierarchy, analyze the clips, then export `.anim` files.
 
 Only supported **CHR0 v5** animations are decoded by the current importer; SRT0, PAT0 and VIS0 are not automatically converted.
+
+### Generic Root Motion Bone — preview.10
+
+Select the **model BRRES / MDL0 → Rig → Generic → Create From This Model → Root Motion Bone**. The dropdown lists **Auto Detect**, **None**, and actual unique bone names (shown as hierarchy paths for a single model). Archives with multiple MDL0 models offer shared, unique names. Duplicate names and mesh-only nodes are excluded because Unity's Generic Avatar API resolves by name.
+
+Auto Detect is the default for new imports. It considers upper skeleton conventions (NULL, Y, ROOT), and checks changing horizontal translation / yaw in up to eight embedded CHR0 clips for a single model. Ambiguous animated candidates remain undefined until selected manually. Without embedded motion evidence, the hierarchy suggestion is explicitly unverified. Animation-only archives and external rigs are not scanned automatically. For rigs such as ROOT/NULL/COG, select NULL if the intended locomotion is on that bone. Do not select COG merely because it moves: it may contain body posing.
+
+Existing explicit settings (including Y and blank/None) are kept. If an old Y setting is missing, select Auto Detect or a valid bone and click Apply. The original bone curves, adaptive reduction, skinning, rig paths and model scaling are unchanged. Animator Apply Root Motion remains off by default; enable it on the scene instance only when animation-driven movement is desired. Verify root-motion behavior in Unity after reimporting the linked motion archive.
 
 ### Adaptive CHR0 keyframe reduction — preview.9
 

@@ -82,8 +82,7 @@ namespace MusafirEx.Brres
             }
             else if(rigType==BrresRigType.Generic)
             {
-                Prop("genericRootBone","Root Motion Bone");
-                EditorGUILayout.HelpBox("Generic preserves the original Wii bone hierarchy. For your 0000.brres skeleton, Y is the suggested root bone. Leave blank to disable root motion.",MessageType.Info);
+                DrawRootMotionBone();
             }
             else
             {
@@ -117,6 +116,71 @@ namespace MusafirEx.Brres
                 }
             }
             EditorGUILayout.HelpBox("An Animator and generated Avatar are attached to the MDL0 model child inside the BRRES prefab, preserving existing CHR0 bone paths. Unity Humanoid retargeting of CHR0 transform curves is not guaranteed.",MessageType.None);
+        }
+
+        private void DrawRootMotionBone()
+        {
+            SerializedProperty property=serializedObject.FindProperty("genericRootBone");
+            if(property==null)return;
+            if(targets.Length!=1)
+            {
+                EditorGUILayout.HelpBox("Select one BRRES / MDL0 asset to choose its Root Motion Bone.",MessageType.Info);
+                return;
+            }
+            var importer=(BrresNativeImporter)target;
+            // Read the already imported prefab, not the source archive or an importer
+            // inside OnImportAsset. The asset wrapper contains one child per MDL0.
+            GameObject archive=AssetDatabase.LoadAssetAtPath<GameObject>(importer.assetPath);
+            if(archive==null || archive.transform.childCount==0)
+            {
+                EditorGUILayout.HelpBox("No imported MDL0 skeleton found. Root Motion Bone is configured on the model BRRES, not the animation-only archive.",MessageType.Info);
+                return;
+            }
+
+            var options=new List<string> { "Auto Detect", "None" };
+            var values=new List<string> { BrresRigBuilder.AutoRootMotionBone, string.Empty };
+            var common=new List<Transform>();
+            int modelCount=archive.transform.childCount;
+            for(int i=0;i<modelCount;i++)
+            {
+                List<Transform> bones=BrresRigBuilder.GetRootMotionBones(archive.transform.GetChild(i));
+                if(i==0)common.AddRange(bones);
+                else
+                {
+                    var names=new HashSet<string>(StringComparer.Ordinal);
+                    foreach(Transform bone in bones)names.Add(bone.name);
+                    common.RemoveAll(bone=>!names.Contains(bone.name));
+                }
+            }
+            foreach(Transform bone in common)
+            {
+                options.Add(modelCount==1
+                    ? AnimationUtility.CalculateTransformPath(bone,archive.transform.GetChild(0))
+                    : bone.name);
+                values.Add(bone.name);
+            }
+            if(modelCount>1)
+                EditorGUILayout.HelpBox("The setting applies to all MDL0 models. Manual choices list unique bone names shared by every model.",MessageType.Info);
+            string current=property.stringValue??string.Empty;
+            int index=values.IndexOf(current);
+            bool missing=index<0;
+            if(missing)
+            {
+                // Never silently overwrite old serialized settings.
+                index=options.Count;
+                options.Add("Missing / ambiguous: "+current);
+                values.Add(current);
+            }
+            EditorGUI.BeginChangeCheck();
+            int choice=EditorGUILayout.Popup("Root Motion Bone",index,options.ToArray());
+            if(EditorGUI.EndChangeCheck())property.stringValue=values[choice];
+            if(missing && choice==index)
+                EditorGUILayout.HelpBox("The saved bone does not exist uniquely in this model. Select Auto Detect, None or a valid bone.",MessageType.Warning);
+            if(values[choice]==BrresRigBuilder.AutoRootMotionBone)
+                EditorGUILayout.HelpBox("Auto Detect uses upper skeleton conventions (NULL / Y / ROOT) and up to eight embedded CHR0 clips when available. External motion archives are not scanned. Check the import log and playback.",MessageType.Info);
+            else if(string.IsNullOrEmpty(values[choice]))
+                EditorGUILayout.HelpBox("No root motion transform is defined. The original bone curves remain unchanged.",MessageType.Info);
+            EditorGUILayout.HelpBox("Apply rebuilds the Generic Avatar. Animator Apply Root Motion remains off by default; enable it on your scene instance only if you want animation-driven movement.",MessageType.None);
         }
 
         private static SerializedProperty FindOverride(SerializedProperty overrides, string key)

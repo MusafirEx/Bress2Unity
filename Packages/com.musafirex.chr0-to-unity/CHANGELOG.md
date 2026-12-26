@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0-preview.10] - 2026-12-26
+
+- Replace the Generic Root Motion Bone text field with Auto Detect, None and valid unique skeleton bone choices. Old serialized explicit names remain unchanged; missing names require selection.
+- Auto mode checks upper hierarchy conventions and up to eight embedded CHR0 clips for horizontal translation/yaw evidence on a single model. External MOT archives are not scanned; ambiguous motion candidates require manual selection.
+- Keep Animator Apply Root Motion disabled by default. Preserve CHR0 curves, adaptive keyframe reduction, hierarchy, scale and skinning. Importer revision remains 10; apply/reimport the model and linked animation archive after updating.
+- Add Edit Mode regression tests for candidate selection and invalid names. Unity compilation/playback verification remains pending.
+
 ## [0.8.0-preview.9] - 2026-12-26
 
 - Replace preview.8 direct source-key/tangent conversion with adaptive reduction of preview.7's fully decoded and rig-adjusted samples to avoid non-loop tail overshoot and off-pose interpolation.

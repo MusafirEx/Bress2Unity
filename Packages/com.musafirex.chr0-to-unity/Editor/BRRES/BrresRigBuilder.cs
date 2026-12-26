@@ -9,8 +9,10 @@ namespace MusafirEx.Brres
 {
     internal static class BrresRigBuilder
     {
+        internal const string AutoRootMotionBone = "<Auto Detect>";
+
         internal static Avatar Build(GameObject modelRoot, BrresNativeImporter settings,
-            List<string> warnings)
+            List<string> warnings, HashSet<string> animatedMotionBones=null)
         {
             if(settings.avatarDefinition==BrresAvatarDefinition.CopyFromOtherAvatar)
             {
@@ -56,12 +58,8 @@ namespace MusafirEx.Brres
                 }
                 else
                 {
-                    string motion=settings.genericRootBone;
-                    if(!string.IsNullOrEmpty(motion) && FindTransform(modelRoot.transform,motion)==null)
-                    {
-                        warnings.Add("Rig: Generic Root Bone '"+motion+"' not found. Creating an Avatar with root motion disabled.");
-                        motion=string.Empty;
-                    }
+                    string motion=ResolveRootMotionBone(modelRoot.transform,settings.genericRootBone,
+                        animatedMotionBones,warnings);
                     result=AvatarBuilder.BuildGenericAvatar(modelRoot,motion??string.Empty);
                     if(result==null || !result.isValid)
                     {
@@ -84,6 +82,92 @@ namespace MusafirEx.Brres
                 modelRoot.transform.SetParent(parent,false);
                 modelRoot.transform.SetSiblingIndex(sibling);
             }
+        }
+
+        // AvatarBuilder accepts names, not paths. Exclude render-only nodes and
+        // reject ambiguous names (including collisions with the model/mesh names).
+        internal static List<Transform> GetRootMotionBones(Transform root)
+        {
+            var bones=new List<Transform>();
+            var counts=new Dictionary<string,int>(StringComparer.Ordinal);
+            foreach(Transform t in root.GetComponentsInChildren<Transform>(true))
+            {
+                int count;
+                counts.TryGetValue(t.name,out count);
+                counts[t.name]=count+1;
+            }
+            foreach(Transform t in root.GetComponentsInChildren<Transform>(true))
+                if(t!=root && t.GetComponent<Renderer>()==null && counts[t.name]==1 &&
+                    !string.IsNullOrEmpty(t.name) && t.name!=AutoRootMotionBone)
+                    bones.Add(t);
+            return bones;
+        }
+
+        // Conservative hierarchy conventions: NULL in the upper motion chain,
+        // Y in older NW4R rigs, then a top-level ROOT. Never guess a limb or COG.
+        internal static List<Transform> GetAutoMotionCandidates(Transform root)
+        {
+            List<Transform> bones=GetRootMotionBones(root);
+            var candidates=new List<Transform>();
+            foreach(string name in new[] { "NULL", "Y", "ROOT" })
+                foreach(Transform bone in bones)
+                {
+                    if(!string.Equals(bone.name,name,StringComparison.OrdinalIgnoreCase) ||
+                        bone.childCount==0)continue;
+                    bool top=bone.parent==root;
+                    bool belowRoot=bone.parent!=null && bone.parent.parent==root &&
+                        string.Equals(bone.parent.name,"ROOT",StringComparison.OrdinalIgnoreCase);
+                    if(top || (name!="ROOT" && belowRoot))candidates.Add(bone);
+                }
+            return candidates;
+        }
+
+        internal static string ResolveRootMotionBone(Transform root,string selection,
+            HashSet<string> animatedMotionBones,List<string> warnings)
+        {
+            if(string.IsNullOrEmpty(selection))return string.Empty;
+            if(selection!=AutoRootMotionBone)
+            {
+                foreach(Transform bone in GetRootMotionBones(root))
+                    if(bone.name==selection)return bone.name;
+                warnings.Add("Rig: Root Motion Bone '"+selection+
+                    "' is missing or ambiguous. Choose Auto Detect, None or a unique skeleton bone.");
+                return string.Empty;
+            }
+
+            List<Transform> candidates=GetAutoMotionCandidates(root);
+            if(candidates.Count==0)
+            {
+                warnings.Add("Rig: Auto Detect found no recognized upper root-motion bone on '"+
+                    root.name+"'. Root motion is undefined; select a bone manually if needed.");
+                return string.Empty;
+            }
+            if(animatedMotionBones!=null)
+            {
+                var moving=candidates.FindAll(t=>animatedMotionBones.Contains(t.name));
+                if(moving.Count==1)
+                {
+                    warnings.Add("Rig: Auto Detect selected '"+moving[0].name+
+                        "' using sampled embedded CHR0 motion evidence. Verify playback.");
+                    return moving[0].name;
+                }
+                if(moving.Count>1)
+                {
+                    warnings.Add("Rig: Auto Detect found multiple animated root candidates on '"+
+                        root.name+"'. Select the desired Root Motion Bone manually.");
+                    return string.Empty;
+                }
+            }
+            // Do not choose between equally ranked names that vary only by case.
+            if(candidates.Count>1 && string.Equals(candidates[0].name,candidates[1].name,
+                StringComparison.OrdinalIgnoreCase))
+            {
+                warnings.Add("Rig: Auto Detect found ambiguous root-motion candidates on '"+root.name+"'.");
+                return string.Empty;
+            }
+            warnings.Add("Rig: Auto Detect selected '"+candidates[0].name+
+                "' by hierarchy convention (motion not confirmed). Verify against the animation.");
+            return candidates[0].name;
         }
 
         private static bool TryMakeHumanDescription(Transform root,

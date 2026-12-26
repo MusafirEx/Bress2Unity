@@ -59,8 +59,8 @@ namespace MusafirEx.Brres
         public BrresAvatarDefinition avatarDefinition = BrresAvatarDefinition.CreateFromThisModel;
         [Tooltip("Avatar asset to reuse when Avatar Definition = Copy From Other Avatar.")]
         public Avatar sourceAvatar;
-        [Tooltip("Generic root-motion transform name. Y is common for NW4R skeletons; leave blank to disable root motion.")]
-        public string genericRootBone = "Y";
+        [Tooltip("Generic root-motion bone: Auto Detect, None, or a unique skeleton bone name. Existing explicit names are preserved.")]
+        public string genericRootBone = BrresRigBuilder.AutoRootMotionBone;
 
         [Header("Humanoid Mapping (when Animation Type = Humanoid)")]
         [Tooltip("Source BRRES skeleton bone names. Humanoid generation requires an appropriate rest pose, not names alone.")]
@@ -380,6 +380,34 @@ namespace MusafirEx.Brres
                 // relative to modelRoot, matching the existing CHR0 importer.
                 if(modelRoots.Count==0 && rigType!=BrresRigType.None)
                     warnings.Add("Rig: This BRRES contains no MDL0 skeleton. Rig configuration is ignored for animation-only BRRES.");
+                // Embedded motion evidence is optional and bounded. Do not inspect other
+                // assets during import (animation-only archives may depend on this rig).
+                HashSet<string> animatedMotionBones=null;
+                if(rigType==BrresRigType.Generic && avatarDefinition==BrresAvatarDefinition.CreateFromThisModel &&
+                   genericRootBone==BrresRigBuilder.AutoRootMotionBone && animationRig==null &&
+                   modelRoots.Count==1 && importAnimations && chr0Resources.Count>0)
+                {
+                    var candidates=BrresRigBuilder.GetAutoMotionCandidates(modelRoots[0].transform);
+                    if(candidates.Count>0)
+                    {
+                        var names=new HashSet<string>(StringComparer.Ordinal);
+                        foreach(Transform candidate in candidates)names.Add(candidate.name);
+                        animatedMotionBones=new HashSet<string>(StringComparer.Ordinal);
+                        int limit=Math.Min(8,chr0Resources.Count);
+                        for(int ci=0;ci<limit;ci++)
+                        {
+                            try
+                            {
+                                CHR0ToUnityAnimConverter.FindEmbeddedMotionBones(
+                                    parser.ReadChr0WithSharedStrings(chr0Resources[ci]),names,animatedMotionBones);
+                            }
+                            catch(Exception ex)
+                            {
+                                warnings.Add("Rig: optional CHR0 root-motion analysis skipped a clip: "+ex.Message);
+                            }
+                        }
+                    }
+                }
                 for(int ri=0;ri<modelRoots.Count;ri++)
                 {
                     GameObject rigRoot=modelRoots[ri];
@@ -396,7 +424,7 @@ namespace MusafirEx.Brres
                         if(!string.IsNullOrEmpty(sourcePath) && sourcePath!=context.assetPath)
                             context.DependsOnSourceAsset(sourcePath);
                     }
-                    Avatar avatar=BrresRigBuilder.Build(rigRoot,this,warnings);
+                    Avatar avatar=BrresRigBuilder.Build(rigRoot,this,warnings,animatedMotionBones);
                     if(avatar==null)continue;
                     if(avatarDefinition==BrresAvatarDefinition.CreateFromThisModel)
                     {

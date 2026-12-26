@@ -1,6 +1,6 @@
 # Bress2Unity — BRRES / CHR0 Importer (Unity UPM)
 
-**Version 0.8.0-preview.9 — Unity 2022.3 LTS, Editor-only**
+**Version 0.8.0-preview.10 — Unity 2022.3 LTS, Editor-only**
 
 **External CHR0 rig binding (preview.7):** On animation-only BRRES such as `mot_em028.brres`, set **Animations → External Animation Rig** to the matching imported `em028.brres` model asset. If the model prefab wraps an Animator child, the imported clip binds relative to that Animator automatically (not `em028/...`). If `AR-00` / `AR-01` jump away from their rest positions, set **Translation Position Mode** to **Align First Frame To Rest Pose**, and **Align These Bones** to `AR-00, AR-01`. The alignment is opt-in and changes position only, preserving each track's frame-to-frame displacement. Press **Apply** to regenerate clips. For `mot_em029` use `em029` analogously.
 
@@ -39,6 +39,14 @@ For the separately maintained, optional experimental MOT/GNTA tool, use [Experim
 
 **Upgrade notes:** If the same package is already installed under the previous Git URL without `#main`, replace the dependency rather than adding a duplicate. Refresh/Update the Git dependency as needed because Unity records its resolved commit in `packages-lock.json`. If you previously copied `CHR0ToUnityAnimConverter.cs` into `Assets`, remove the duplicate standalone script to avoid class conflicts.
 
+
+### Generic Root Motion Bone — preview.10
+
+Select the **model BRRES / MDL0 → Rig → Generic → Create From This Model → Root Motion Bone**. The dropdown lists **Auto Detect**, **None**, and actual unique bone names (shown as hierarchy paths for a single model). Archives with multiple MDL0 models offer shared, unique names. Duplicate names and mesh-only nodes are excluded because Unity's Generic Avatar API resolves by name.
+
+Auto Detect is the default for new imports. It considers upper skeleton conventions (NULL, Y, ROOT), and checks changing horizontal translation / yaw in up to eight embedded CHR0 clips for a single model. Ambiguous animated candidates remain undefined until selected manually. Without embedded motion evidence, the hierarchy suggestion is explicitly unverified. Animation-only archives and external rigs are not scanned automatically. For rigs such as ROOT/NULL/COG, select NULL if the intended locomotion is on that bone. Do not select COG merely because it moves: it may contain body posing.
+
+Existing explicit settings (including Y and blank/None) are kept. If an old Y setting is missing, select Auto Detect or a valid bone and click Apply. The original bone curves, adaptive reduction, skinning, rig paths and model scaling are unchanged. Animator Apply Root Motion remains off by default; enable it on the scene instance only when animation-driven movement is desired. Verify root-motion behavior in Unity after reimporting the linked motion archive.
 
 ### Adaptive CHR0 keyframe reduction — preview.9
 
