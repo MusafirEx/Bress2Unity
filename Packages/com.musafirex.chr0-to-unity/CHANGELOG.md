@@ -1,10 +1,10 @@
 # Changelog
 
-## [0.8.0-preview.7] — sparse CHR0 key preservation patch
+## [0.8.0-preview.8] - 2026-12-26
 
 - Preserve source CHR0 I4/I6/I12 key times, values, and Hermite tangents when building Unity scale and translation curves.
 - Dense CHR0 L1/L2/L4 source curves retain frame-sampled behavior; quaternion rotations retain sampled conversion to avoid incorrect Euler-to-quaternion tangent mapping.
-- No change to the package version or importer settings. This is a focused patch atop preview.7; source-key conversion needs testing against a real BRRES clip.
+- Version bumped for UPM update detection. Importer settings remain unchanged; source-key conversion needs testing against a real BRRES clip.
 
 ## [0.8.0-preview.7] - 2026-11-24
 
