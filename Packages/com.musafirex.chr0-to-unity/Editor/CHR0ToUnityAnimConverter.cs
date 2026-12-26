@@ -251,7 +251,8 @@ public sealed class CHR0ToUnityAnimConverter : EditorWindow
     internal static AnimationClip CreateEmbeddedAnimation(byte[] bytes, string name, GameObject root,
         int fps, int axis, bool respectLoop, out int matched, float positionScale = 1f,
         bool rebaseTranslation = false, string rebaseBoneNames = null,
-        int startFrame = 0, int endFrame = -1, bool? loopOverride = null)
+        int startFrame = 0, int endFrame = -1, bool? loopOverride = null,
+        string rootPositionBone = null, int rootPositionMode = 0)
     {
         Chr0Clip decoded = DecodeChr0(bytes);
         root = ResolveAnimationRoot(root);
@@ -287,7 +288,8 @@ public sealed class CHR0ToUnityAnimConverter : EditorWindow
             if (root != null && matched == 0)
                 throw new InvalidDataException("No CHR0 bone names match the selected model: " + name);
             return CreateClip(name, decoded, targets, paths, fps, axis, respectLoop,
-                positionScale, rebaseTranslation && root != null, rebaseBoneNames, startFrame, endFrame, loopOverride);
+                positionScale, rebaseTranslation && root != null, rebaseBoneNames, startFrame, endFrame, loopOverride,
+                rootPositionBone, rootPositionMode);
         }
         finally
         {
@@ -299,7 +301,8 @@ public sealed class CHR0ToUnityAnimConverter : EditorWindow
         Dictionary<string, Transform> targets, Dictionary<string, string> paths,
         int fps, int axis, bool copyLoop, float positionScale = 1f,
         bool rebaseTranslation = false, string rebaseBoneNames = null,
-        int startFrame = 0, int endFrame = -1, bool? loopOverride = null)
+        int startFrame = 0, int endFrame = -1, bool? loopOverride = null,
+        string rootPositionBone = null, int rootPositionMode = 0)
     {
         // The native BRRES importer scales mesh positions and bone rest-pose
         // translations. Embedded CHR0 position keys must use the same scale.
@@ -335,7 +338,10 @@ public sealed class CHR0ToUnityAnimConverter : EditorWindow
             if (axis == 1) bindRot = new Quaternion(-bindRot.x, -bindRot.y, bindRot.z, bindRot.w);
             Vector3 bindEuler = bindRot.eulerAngles;
 
-            if (bone.HasChannels(6, 3))
+            bool lockPosition=rootPositionMode>=1 && rootPositionMode<=3 &&
+                !string.IsNullOrEmpty(rootPositionBone) &&
+                string.Equals(bone.Name,rootPositionBone,StringComparison.Ordinal);
+            if (bone.HasChannels(6, 3) || lockPosition)
             {
                 float[] x = new float[count], y = new float[count], z = new float[count];
                 for (int f = 0; f < count; f++)
@@ -365,7 +371,9 @@ public sealed class CHR0ToUnityAnimConverter : EditorWindow
                         z[f] = unityBindPos.z + (z[f] - firstZ);
                     }
                 }
-                WriteCurves(bindings, curves, path, "m_LocalPosition", SliceFrames(new[] { x, y, z }, startFrame, endFrame), fps, false, false);
+                var positionSamples=new[] { x, y, z };
+                if(lockPosition)ApplyRootPositionLock(positionSamples,startFrame,rootPositionMode,unityBindPos);
+                WriteCurves(bindings, curves, path, "m_LocalPosition", SliceFrames(positionSamples, startFrame, endFrame), fps, false, false);
             }
             if (bone.HasChannels(0, 3))
             {
@@ -405,6 +413,22 @@ public sealed class CHR0ToUnityAnimConverter : EditorWindow
         AnimationUtility.SetAnimationClipSettings(clip, settings);
         clip.EnsureQuaternionContinuity();
         return clip;
+    }
+
+    // Mode 1: lock horizontal X/Z to the first selected pose.
+    // Mode 2: lock all axes to the first selected pose.
+    // Mode 3: lock all axes to the original model rest position.
+    // Called after coordinate conversion, scaling and optional rest alignment,
+    // before trimming/reduction. Never modify rotations, scales or other bones.
+    internal static void ApplyRootPositionLock(float[][] samples,int first,int mode,Vector3 rest)
+    {
+        if(mode<1 || mode>3)return;
+        for(int axis=0;axis<3;axis++)
+        {
+            if(mode==1 && axis==1)continue;
+            float value=mode==3?rest[axis]:samples[axis][first];
+            for(int f=0;f<samples[axis].Length;f++)samples[axis][f]=value;
+        }
     }
 
     // Source endpoints are inclusive. A full-range import returns the original

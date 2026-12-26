@@ -565,6 +565,8 @@ namespace MusafirEx.Brres
             Prop("animationFps","Sample Frame Rate");
             Prop("animationAxis","Axis Conversion (0=X, 1=Z, 2=None)");
             Prop("animationLoop","Copy Source Loop Settings");
+            Prop("animationRootPositionMode","Root Motion Position");
+            DrawAnimationRootPositionBone();
             Prop("animationTranslationMode","Translation Position Mode");
             SerializedProperty translationMode=serializedObject.FindProperty("animationTranslationMode");
             if(translationMode!=null && !translationMode.hasMultipleDifferentValues &&
@@ -575,6 +577,59 @@ namespace MusafirEx.Brres
             }
             EditorGUILayout.HelpBox("CHR0-only BRRES archives are still supported. If the rig is in a separate BRRES, assign its model prefab above or use Tools > MH > CHR0 from BRRES.",MessageType.Info);
             DrawAnimationList();
+        }
+
+        private void DrawAnimationRootPositionBone()
+        {
+            SerializedProperty selection=serializedObject.FindProperty("animationRootPositionBone");
+            if(selection==null || targets.Length!=1)return;
+            var options=new List<string> { "Auto Detect" };
+            var values=new List<string> { BrresRigBuilder.AutoRootMotionBone };
+            var roots=new List<Transform>();
+            var rigProperty=serializedObject.FindProperty("animationRig");
+            var external=rigProperty.objectReferenceValue as GameObject;
+            if(external!=null)
+            {
+                GameObject resolved=CHR0ToUnityAnimConverter.ResolveAnimationRoot(external);
+                if(resolved!=null)roots.Add(resolved.transform);
+            }
+            else
+            {
+                var importer=(BrresNativeImporter)target;
+                GameObject archive=AssetDatabase.LoadAssetAtPath<GameObject>(importer.assetPath);
+                if(archive!=null)
+                    foreach(Transform child in archive.transform)roots.Add(child);
+            }
+            var common=new List<Transform>();
+            for(int i=0;i<roots.Count;i++)
+            {
+                var bones=BrresRigBuilder.GetRootMotionBones(roots[i]);
+                if(i==0)common.AddRange(bones);
+                else
+                {
+                    var names=new HashSet<string>(StringComparer.Ordinal);
+                    foreach(Transform bone in bones)names.Add(bone.name);
+                    common.RemoveAll(bone=>!names.Contains(bone.name));
+                }
+            }
+            foreach(Transform bone in common)
+            {
+                values.Add(bone.name);
+                options.Add(roots.Count==1?AnimationUtility.CalculateTransformPath(bone,roots[0]):bone.name);
+            }
+            int index=values.IndexOf(selection.stringValue);
+            if(index<0)
+            {
+                index=options.Count;
+                options.Add("Missing / ambiguous: "+selection.stringValue);
+                values.Add(selection.stringValue);
+            }
+            EditorGUI.BeginChangeCheck();
+            int choice=EditorGUILayout.Popup("Position Lock Bone",index,options.ToArray());
+            if(EditorGUI.EndChangeCheck())selection.stringValue=values[choice];
+            if(roots.Count==0)
+                EditorGUILayout.HelpBox("Assign External Animation Rig for an animation-only archive before locking a root position.",MessageType.Info);
+            EditorGUILayout.HelpBox("Original keeps translation. Lock XZ holds horizontal movement at the first selected frame; Lock XYZ holds all axes there. Lock To Rest uses the model rest position. Rotation and Scale remain animated. Choose the actual motion bone (e.g. NULL); external Auto Detect uses hierarchy conventions.",MessageType.Info);
         }
 
         private void DrawAnimationList()
@@ -626,6 +681,8 @@ namespace MusafirEx.Brres
                     int storedStart=item==null?0:item.FindPropertyRelative("startFrame").intValue;
                     int storedEnd=item==null?-1:item.FindPropertyRelative("endFrame").intValue;
                     int mode=item==null?0:item.FindPropertyRelative("loopMode").enumValueIndex;
+                    int rootMode=item==null?0:item.FindPropertyRelative("rootPositionMode").enumValueIndex;
+                    rootMode=Mathf.Clamp(rootMode,0,4);
                     int first=storedStart,last=storedEnd;
                     CHR0ToUnityAnimConverter.NormalizeFrameRange(entry.frameCount,ref first,ref last);
                     int previousLast=last;
@@ -647,7 +704,10 @@ namespace MusafirEx.Brres
                     EditorGUI.BeginChangeCheck();
                     mode=EditorGUILayout.Popup("Loop",mode,new[] { "Global", "On", "Off" });
                     bool changedLoop=EditorGUI.EndChangeCheck();
-                    if(changedFrames || changedLoop)
+                    EditorGUI.BeginChangeCheck();
+                    rootMode=EditorGUILayout.Popup("Root Position",rootMode,new[] { "Global", "Original", "Lock XZ", "Lock XYZ", "Lock To Rest" });
+                    bool changedRoot=EditorGUI.EndChangeCheck();
+                    if(changedFrames || changedLoop || changedRoot)
                     {
                         int savedEnd=last==previousLast && storedEnd<0?-1:last;
                         // Returning to the default full range follows future source length.
@@ -662,6 +722,7 @@ namespace MusafirEx.Brres
                         item.FindPropertyRelative("startFrame").intValue=first;
                         item.FindPropertyRelative("endFrame").intValue=savedEnd;
                         item.FindPropertyRelative("loopMode").enumValueIndex=mode;
+                        item.FindPropertyRelative("rootPositionMode").enumValueIndex=rootMode;
                     }
                     bool loops=mode==1 || (mode==0 && globalLoop.boolValue && entry.sourceLoop);
                     EditorGUILayout.BeginHorizontal();

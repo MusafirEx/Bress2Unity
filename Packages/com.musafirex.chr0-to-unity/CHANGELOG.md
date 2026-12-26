@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0-preview.14] - 2026-12-26
+
+- Add optional in-place position lock for a selected root motion bone in Animations, with Original, Lock XZ, Lock XYZ and Lock To Rest plus per-clip overrides.
+- Preserve original translation by default; lock only the chosen bone's local translation after coordinate conversion and rest alignment, before trim/reduction. Preserve rotation, scale, other bones, duration, loops and source BRRES.
+- Reuse the already assigned rig and skip missing/ambiguous bones without loading other importers. External Auto Detect is a hierarchy heuristic; select the corresponding motion bone manually when necessary.
+- Keep importer revision 10. Update and apply/reimport affected motion archives; Unity compile/playback verification remains pending.
+
 ## [0.8.0-preview.13] - 2026-12-26
 
 - Fix external BRRES rig loading during the Unity refresh loop (observed on em010.brres): remove AssetImporter.GetAtPath from OnImportAsset and register a rig artifact dependency.

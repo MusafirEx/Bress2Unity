@@ -94,6 +94,10 @@ namespace MusafirEx.Brres
         public int animationAxis = 0;
         [Tooltip("Respect source CHR0 looping flags.")]
         public bool animationLoop = true;
+        [Tooltip("Optional in-place translation lock, applied only to the selected motion bone.")]
+        public BrresRootPositionMode animationRootPositionMode=BrresRootPositionMode.Original;
+        [Tooltip("Auto Detect uses upper skeleton conventions; choose the same bone as the model Rig setting for explicit control.")]
+        public string animationRootPositionBone=BrresRigBuilder.AutoRootMotionBone;
         [Tooltip("Per-CHR0 source range and loop settings; endpoints are inclusive, zero based.")]
         public List<BrresClipOverride> animationClipOverrides = new List<BrresClipOverride>();
         [Tooltip("Source Absolute keeps CHR0 translations unchanged. Align First Frame To Rest Pose shifts selected bone translation curves so frame 0 matches the external model rig. Opt in only for mismatched animation-only archives.")]
@@ -482,6 +486,8 @@ namespace MusafirEx.Brres
                     var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     int clipSerial = 0;
                     int sourceIndex = 0;
+                    var resolvedPositionBones=new Dictionary<GameObject,string>();
+                    bool warnedNoPositionRig=false;
                     foreach(var resource in chr0Resources)
                     {
                         BrresAnimationEntry entry=animationManifest.entries[sourceIndex++];
@@ -515,11 +521,44 @@ namespace MusafirEx.Brres
                                 if(clipOverride.loopMode==BrresClipLoopMode.On)loopOverride=true;
                                 else if(clipOverride.loopMode==BrresClipLoopMode.Off)loopOverride=false;
                             }
+                            BrresRootPositionMode positionMode=animationRootPositionMode;
+                            if(clipOverride!=null && clipOverride.rootPositionMode!=BrresClipRootPositionMode.UseGlobal)
+                                positionMode=(BrresRootPositionMode)((int)clipOverride.rootPositionMode-1);
+                            string positionBone=null;
+                            if(positionMode!=BrresRootPositionMode.Original)
+                            {
+                                // Use the already supplied rig, never load another asset during import.
+                                GameObject resolvedRig=CHR0ToUnityAnimConverter.ResolveAnimationRoot(rig);
+                                if(resolvedRig!=null)
+                                {
+                                    if(!resolvedPositionBones.TryGetValue(resolvedRig,out positionBone))
+                                    {
+                                        string selection=animationRootPositionBone;
+                                        // For a model embedded in this archive, honor its explicit
+                                        // generic rig choice when the animation selector is Auto.
+                                        if(selection==BrresRigBuilder.AutoRootMotionBone &&
+                                           modelRoots.Contains(rig) &&
+                                           rigType==BrresRigType.Generic &&
+                                           !string.IsNullOrEmpty(genericRootBone))
+                                            selection=genericRootBone;
+                                        positionBone=BrresRigBuilder.ResolveRootMotionBone(resolvedRig.transform,
+                                            selection,modelRoots.Contains(rig)?animatedMotionBones:null,warnings);
+                                        if(string.IsNullOrEmpty(positionBone))
+                                            warnings.Add("CHR0: Root Position Lock was skipped. Choose a unique motion bone in Animations.");
+                                        resolvedPositionBones[resolvedRig]=positionBone;
+                                    }
+                                }
+                                else if(!warnedNoPositionRig)
+                                {
+                                    warnings.Add("CHR0: Root Position Lock needs a model rig. Original position curves retained.");
+                                    warnedNoPositionRig=true;
+                                }
+                            }
                             var clip = CHR0ToUnityAnimConverter.CreateEmbeddedAnimation(raw,unique,rig,
                                 Mathf.Clamp(animationFps,1,120),Mathf.Clamp(animationAxis,0,2),animationLoop,out mapped,
                                 clipPositionScale,alignToRest,animationRestPoseBones,
                                 clipOverride==null?0:clipOverride.startFrame,
-                                clipOverride==null?-1:clipOverride.endFrame,loopOverride);
+                                clipOverride==null?-1:clipOverride.endFrame,loopOverride,positionBone,(int)positionMode);
                             entry.displayName=unique;
                             // Legacy Animation requires legacy clips; Mecanim Generic and
                             // Humanoid use non-legacy clips as before.

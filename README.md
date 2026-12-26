@@ -4,7 +4,7 @@
 
 [![Unity 2022.3](https://img.shields.io/badge/Unity-2022.3%20LTS-222222)](https://unity.com/releases/editor/whats-new/2022.3)
 [![UPM Git package](https://img.shields.io/badge/UPM-Git%20package-blue)](https://docs.unity3d.com/2022.3/Documentation/Manual/upm-ui-giturl.html)
-[![Version](https://img.shields.io/badge/version-0.8.0--preview.13-orange)](Packages/com.musafirex.chr0-to-unity/package.json)
+[![Version](https://img.shields.io/badge/version-0.8.0--preview.14-orange)](Packages/com.musafirex.chr0-to-unity/package.json)
 
 Import Nintendo Wii **BRRES / MDL0** models, their embedded **TEX0** textures, skeletons, basic materials, and **CHR0** animations directly into Unity. Bress2Unity is an **Editor-only preview** package: some Wii formats and exact GX/TEV rendering are not yet supported.
 
@@ -18,7 +18,7 @@ https://github.com/MusafirEx/Bress2Unity.git?path=/Packages/com.musafirex.chr0-t
 
 The Git URL above is **for Unity Package Manager, not a web page to open in the browser**. You must have [Git](https://git-scm.com/downloads) installed and accessible on `PATH`.
 
-**Package ID:** `com.musafirex.chr0-to-unity` · **Unity:** 2022.3 LTS · **Package version:** `0.8.0-preview.13`
+**Package ID:** `com.musafirex.chr0-to-unity` · **Unity:** 2022.3 LTS · **Package version:** `0.8.0-preview.14`
 
 Alternatively, add this entry **inside the existing `dependencies` object** in your Unity project's `Packages/manifest.json`:
 
@@ -71,6 +71,19 @@ The underlying serialized property is still `unitsToMeters`, so previously confi
 - **Separate model/animation files:** Place the model in a Scene and use **Tools → MH → CHR0 from BRRES...**; select the appropriate model hierarchy, analyze the clips, then export `.anim` files.
 
 Only supported **CHR0 v5** animations are decoded by the current importer; SRT0, PAT0 and VIS0 are not automatically converted.
+
+### In-place / static Root Motion Position — preview.14
+
+In **Animations**, select the model / External Animation Rig and choose **Position Lock Bone** (for ROOT/NULL/COG rigs, usually NULL). Auto Detect uses upper hierarchy conventions for external models; choose a bone manually if its root motion setting differs. For an embedded model, Auto also honors the non-empty Generic Root Motion Bone setting.
+
+- **Original:** original animated position (default).
+- **Lock XZ:** horizontal position fixed to the first selected frame, Y remains animated.
+- **Lock XYZ:** all three local position axes fixed to the first selected frame.
+- **Lock To Rest:** all three local axes fixed to the model bone's original rest position.
+
+Each animation can use Global or override this mode. The operation affects only the selected bone's local translation, after scaling and rest alignment and before trim/reduction. Rotation, scale, all other bone curves, duration and loop selection are unchanged. Parent transforms may still move the bone in world space. This does not toggle Animator Apply Root Motion.
+
+Apply/reimport the motion archive after choosing the mode; original BRRES files are not changed. Unresolved/ambiguous bones or missing model rigs skip the lock with an import warning.
 
 ### External rig refresh-loop fix — preview.13
 
