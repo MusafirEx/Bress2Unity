@@ -250,7 +250,8 @@ public sealed class CHR0ToUnityAnimConverter : EditorWindow
 
     internal static AnimationClip CreateEmbeddedAnimation(byte[] bytes, string name, GameObject root,
         int fps, int axis, bool respectLoop, out int matched, float positionScale = 1f,
-        bool rebaseTranslation = false, string rebaseBoneNames = null)
+        bool rebaseTranslation = false, string rebaseBoneNames = null,
+        int startFrame = 0, int endFrame = -1, bool? loopOverride = null)
     {
         Chr0Clip decoded = DecodeChr0(bytes);
         root = ResolveAnimationRoot(root);
@@ -286,7 +287,7 @@ public sealed class CHR0ToUnityAnimConverter : EditorWindow
             if (root != null && matched == 0)
                 throw new InvalidDataException("No CHR0 bone names match the selected model: " + name);
             return CreateClip(name, decoded, targets, paths, fps, axis, respectLoop,
-                positionScale, rebaseTranslation && root != null, rebaseBoneNames);
+                positionScale, rebaseTranslation && root != null, rebaseBoneNames, startFrame, endFrame, loopOverride);
         }
         finally
         {
@@ -297,7 +298,8 @@ public sealed class CHR0ToUnityAnimConverter : EditorWindow
     private static AnimationClip CreateClip(string name, Chr0Clip source,
         Dictionary<string, Transform> targets, Dictionary<string, string> paths,
         int fps, int axis, bool copyLoop, float positionScale = 1f,
-        bool rebaseTranslation = false, string rebaseBoneNames = null)
+        bool rebaseTranslation = false, string rebaseBoneNames = null,
+        int startFrame = 0, int endFrame = -1, bool? loopOverride = null)
     {
         // The native BRRES importer scales mesh positions and bone rest-pose
         // translations. Embedded CHR0 position keys must use the same scale.
@@ -307,6 +309,7 @@ public sealed class CHR0ToUnityAnimConverter : EditorWindow
             throw new ArgumentOutOfRangeException(nameof(positionScale));
         var clip = new AnimationClip { name = name, legacy = false, frameRate = fps };
         int count = source.FrameCount;
+        NormalizeFrameRange(count,ref startFrame,ref endFrame);
         var bindings = new List<EditorCurveBinding>();
         var curves = new List<AnimationCurve>();
         // Empty filter means all matched bones. Otherwise only explicitly named
@@ -362,7 +365,7 @@ public sealed class CHR0ToUnityAnimConverter : EditorWindow
                         z[f] = unityBindPos.z + (z[f] - firstZ);
                     }
                 }
-                WriteCurves(bindings, curves, path, "m_LocalPosition", new[] { x, y, z }, fps, false, false);
+                WriteCurves(bindings, curves, path, "m_LocalPosition", SliceFrames(new[] { x, y, z }, startFrame, endFrame), fps, false, false);
             }
             if (bone.HasChannels(0, 3))
             {
@@ -373,7 +376,7 @@ public sealed class CHR0ToUnityAnimConverter : EditorWindow
                     y[f] = bone.Value(1, f, bindScale.y);
                     z[f] = bone.Value(2, f, bindScale.z);
                 }
-                WriteCurves(bindings, curves, path, "m_LocalScale", new[] { x, y, z }, fps, false, true);
+                WriteCurves(bindings, curves, path, "m_LocalScale", SliceFrames(new[] { x, y, z }, startFrame, endFrame), fps, false, true);
             }
             if (bone.HasChannels(3, 3))
             {
@@ -392,16 +395,39 @@ public sealed class CHR0ToUnityAnimConverter : EditorWindow
                     prev = q;
                     x[f] = q.x; y[f] = q.y; z[f] = q.z; w[f] = q.w;
                 }
-                WriteCurves(bindings, curves, path, "m_LocalRotation", new[] { x, y, z, w }, fps, true, false);
+                WriteCurves(bindings, curves, path, "m_LocalRotation", SliceFrames(new[] { x, y, z, w }, startFrame, endFrame), fps, true, false);
             }
         }
         // One batched Unity editor operation keeps large clips responsive.
         AnimationUtility.SetEditorCurves(clip, bindings.ToArray(), curves.ToArray());
         var settings = AnimationUtility.GetAnimationClipSettings(clip);
-        settings.loopTime = copyLoop && source.Loop;
+        settings.loopTime = loopOverride ?? (copyLoop && source.Loop);
         AnimationUtility.SetAnimationClipSettings(clip, settings);
         clip.EnsureQuaternionContinuity();
         return clip;
+    }
+
+    // Source endpoints are inclusive. A full-range import returns the original
+    // arrays untouched. Crop AFTER rest-pose alignment and quaternion conversion
+    // but BEFORE adaptive reduction, so the trimmed first/last pose is preserved.
+    internal static void NormalizeFrameRange(int count,ref int first,ref int last)
+    {
+        if(count<1)throw new ArgumentOutOfRangeException(nameof(count));
+        first=Mathf.Clamp(first,0,count-1);
+        last=last<0?count-1:Mathf.Clamp(last,first,count-1);
+    }
+
+    private static float[][] SliceFrames(float[][] samples,int first,int last)
+    {
+        if(first==0 && last==samples[0].Length-1)return samples;
+        var sliced=new float[samples.Length][];
+        int length=last-first+1;
+        for(int c=0;c<samples.Length;c++)
+        {
+            sliced[c]=new float[length];
+            Array.Copy(samples[c],first,sliced[c],0,length);
+        }
+        return sliced;
     }
 
     // MDL0 exporter convention: Q = Qz * Qy * Qx, not Unity's Quaternion.Euler (ZXY).

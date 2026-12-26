@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0-preview.11] - 2026-12-26
+
+- Add a filterable source CHR0 animation list to Animations with per-clip inclusive Start / End frame, duration, Global/On/Off loop and Reset controls.
+- Store source metadata separately from generated clip lengths and keep overrides in importer settings keyed by source resource name and occurrence. Preserve existing clip subasset identifiers and default behavior.
+- Crop decoded pose samples after existing rest-pose alignment and rotation conversion, before adaptive reduction. Preserve selected endpoint poses and time zero; explicit loop overrides also support Legacy wrap mode.
+- Keep importer revision 10; manually reimport once after updating so the original source clip list is populated. Unity compilation and actual BRRES playback remain to be verified.
+
 ## [0.8.0-preview.10] - 2026-12-26
 
 - Replace the Generic Root Motion Bone text field with Auto Detect, None and valid unique skeleton bone choices. Old serialized explicit names remain unchanged; missing names require selection.

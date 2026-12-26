@@ -4,7 +4,7 @@
 
 [![Unity 2022.3](https://img.shields.io/badge/Unity-2022.3%20LTS-222222)](https://unity.com/releases/editor/whats-new/2022.3)
 [![UPM Git package](https://img.shields.io/badge/UPM-Git%20package-blue)](https://docs.unity3d.com/2022.3/Documentation/Manual/upm-ui-giturl.html)
-[![Version](https://img.shields.io/badge/version-0.8.0--preview.10-orange)](Packages/com.musafirex.chr0-to-unity/package.json)
+[![Version](https://img.shields.io/badge/version-0.8.0--preview.11-orange)](Packages/com.musafirex.chr0-to-unity/package.json)
 
 Import Nintendo Wii **BRRES / MDL0** models, their embedded **TEX0** textures, skeletons, basic materials, and **CHR0** animations directly into Unity. Bress2Unity is an **Editor-only preview** package: some Wii formats and exact GX/TEV rendering are not yet supported.
 
@@ -18,7 +18,7 @@ https://github.com/MusafirEx/Bress2Unity.git?path=/Packages/com.musafirex.chr0-t
 
 The Git URL above is **for Unity Package Manager, not a web page to open in the browser**. You must have [Git](https://git-scm.com/downloads) installed and accessible on `PATH`.
 
-**Package ID:** `com.musafirex.chr0-to-unity` · **Unity:** 2022.3 LTS · **Package version:** `0.8.0-preview.10`
+**Package ID:** `com.musafirex.chr0-to-unity` · **Unity:** 2022.3 LTS · **Package version:** `0.8.0-preview.11`
 
 Alternatively, add this entry **inside the existing `dependencies` object** in your Unity project's `Packages/manifest.json`:
 
@@ -71,6 +71,14 @@ The underlying serialized property is still `unitsToMeters`, so previously confi
 - **Separate model/animation files:** Place the model in a Scene and use **Tools → MH → CHR0 from BRRES...**; select the appropriate model hierarchy, analyze the clips, then export `.anim` files.
 
 Only supported **CHR0 v5** animations are decoded by the current importer; SRT0, PAT0 and VIS0 are not automatically converted.
+
+### Per-animation frame range and loop — preview.11
+
+Select a BRRES (including animation-only archives) → **Animations → Animation Clips**. Each source CHR0 has its own inclusive, zero-based Start / End frame and Loop dropdown: Global (preserve Copy Source Loop Settings), On, or Off. Full ranges remain the default; Reset restores the source range and inherited loop. The list always uses original source frame counts, not the currently trimmed clip length. CHR0 loops include the decoder's original terminal sample. The resulting range starts at Unity time zero; duration is (End − Start) / sample FPS. Apply reimports the generated AnimationClip sub-assets without modifying the BRRES source.
+
+Clip trimming is performed after the original rest-pose alignment and quaternion conversion but before adaptive key reduction. Existing unmodified clips retain their previous behavior. Explicit loop overrides also set Legacy clip wrap mode. Loop On repeats the selected range; it does not synthesize a seamless transition.
+
+After updating an older installation, **Reimport the BRRES once** to populate the source animation list. The importer revision is unchanged to avoid project-wide forced refresh.
 
 ### Generic Root Motion Bone — preview.10
 

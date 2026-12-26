@@ -14,6 +14,7 @@ namespace MusafirEx.Brres
     {
         private int activeTab;
         private bool showHumanoidBones;
+        private string animationFilter=string.Empty;
         private static readonly string[] Tabs={"Model","Rig","Animations","Materials"};
 
         public override void OnInspectorGUI()
@@ -573,6 +574,117 @@ namespace MusafirEx.Brres
                 EditorGUILayout.HelpBox("For mot_em028 / mot_em029, assign the matching em028 / em029 model asset in External Animation Rig, then align AR-00, AR-01. This preserves their motion relative to frame 0 while keeping their model rest positions. Empty names align all translated bones. Do not enable for normal absolute-position CHR0 clips.",MessageType.Info);
             }
             EditorGUILayout.HelpBox("CHR0-only BRRES archives are still supported. If the rig is in a separate BRRES, assign its model prefab above or use Tools > MH > CHR0 from BRRES.",MessageType.Info);
+            DrawAnimationList();
+        }
+
+        private void DrawAnimationList()
+        {
+            EditorGUILayout.Space(8f);
+            EditorGUILayout.LabelField("Animation Clips",EditorStyles.boldLabel);
+            if(targets.Length!=1)
+            {
+                EditorGUILayout.HelpBox("Select one BRRES asset to edit individual clips.",MessageType.Info);
+                return;
+            }
+            var importer=(BrresNativeImporter)target;
+            BrresAnimationManifest manifest=null;
+            foreach(UnityEngine.Object asset in AssetDatabase.LoadAllAssetsAtPath(importer.assetPath))
+            {
+                manifest=asset as BrresAnimationManifest;
+                if(manifest!=null)break;
+            }
+            if(manifest==null)
+            {
+                EditorGUILayout.HelpBox("Reimport this asset once to generate the source animation list.",MessageType.Info);
+                return;
+            }
+            if(manifest.entries.Count==0)
+            {
+                EditorGUILayout.HelpBox("This archive contains no CHR0 animations.",MessageType.Info);
+                return;
+            }
+            SerializedProperty overrides=serializedObject.FindProperty("animationClipOverrides");
+            if(overrides==null)return;
+            SerializedProperty importFlag=serializedObject.FindProperty("importAnimations");
+            SerializedProperty globalLoop=serializedObject.FindProperty("animationLoop");
+            SerializedProperty fpsSetting=serializedObject.FindProperty("animationFps");
+            int fps=Mathf.Clamp(fpsSetting.intValue,1,120);
+            if(importFlag!=null && !importFlag.boolValue)
+                EditorGUILayout.HelpBox("Clip generation is off. Settings are retained until Import Embedded CHR0 is enabled.",MessageType.Info);
+            EditorGUILayout.LabelField(manifest.entries.Count+" source clips · "+fps+" fps",EditorStyles.miniLabel);
+            EditorGUILayout.HelpBox("Start/End frames are inclusive and zero-based, measured in the original source clip. Loop: Global respects Copy Source Loop Settings; On and Off override it. Apply regenerates the clips.",MessageType.Info);
+            animationFilter=EditorGUILayout.TextField("Filter",animationFilter);
+            foreach(BrresAnimationEntry entry in manifest.entries)
+            {
+                if(entry==null || (!string.IsNullOrEmpty(animationFilter) &&
+                    entry.displayName.IndexOf(animationFilter,StringComparison.OrdinalIgnoreCase)<0))continue;
+                EditorGUILayout.BeginVertical(EditorStyles.helpBox);
+                EditorGUILayout.LabelField(entry.displayName,EditorStyles.boldLabel);
+                if(entry.frameCount>0)
+                {
+                    SerializedProperty item=FindOverride(overrides,entry.key);
+                    int storedStart=item==null?0:item.FindPropertyRelative("startFrame").intValue;
+                    int storedEnd=item==null?-1:item.FindPropertyRelative("endFrame").intValue;
+                    int mode=item==null?0:item.FindPropertyRelative("loopMode").enumValueIndex;
+                    int first=storedStart,last=storedEnd;
+                    CHR0ToUnityAnimConverter.NormalizeFrameRange(entry.frameCount,ref first,ref last);
+                    int previousLast=last;
+                    mode=Mathf.Clamp(mode,0,2);
+                    EditorGUILayout.LabelField("Source: 0–"+(entry.frameCount-1)+
+                        " · "+(entry.sourceLoop?"Loop":"Non-loop"),EditorStyles.miniLabel);
+                    EditorGUI.BeginChangeCheck();
+                    EditorGUILayout.BeginHorizontal();
+                    EditorGUILayout.LabelField("Start",GUILayout.Width(35));
+                    first=EditorGUILayout.DelayedIntField(first);
+                    EditorGUILayout.LabelField("End",GUILayout.Width(30));
+                    last=EditorGUILayout.DelayedIntField(last);
+                    EditorGUILayout.EndHorizontal();
+                    bool changedFrames=EditorGUI.EndChangeCheck();
+                    // End field is explicit (negative typed input clamps to zero).
+                    // -1 is used only internally as the follow-source sentinel.
+                    first=Mathf.Clamp(first,0,entry.frameCount-1);
+                    last=Mathf.Clamp(last,first,entry.frameCount-1);
+                    EditorGUI.BeginChangeCheck();
+                    mode=EditorGUILayout.Popup("Loop",mode,new[] { "Global", "On", "Off" });
+                    bool changedLoop=EditorGUI.EndChangeCheck();
+                    if(changedFrames || changedLoop)
+                    {
+                        int savedEnd=last==previousLast && storedEnd<0?-1:last;
+                        // Returning to the default full range follows future source length.
+                        if(first==0 && last==entry.frameCount-1)savedEnd=-1;
+                        if(item==null)
+                        {
+                            int index=overrides.arraySize;
+                            overrides.InsertArrayElementAtIndex(index);
+                            item=overrides.GetArrayElementAtIndex(index);
+                        }
+                        item.FindPropertyRelative("key").stringValue=entry.key;
+                        item.FindPropertyRelative("startFrame").intValue=first;
+                        item.FindPropertyRelative("endFrame").intValue=savedEnd;
+                        item.FindPropertyRelative("loopMode").enumValueIndex=mode;
+                    }
+                    bool loops=mode==1 || (mode==0 && globalLoop.boolValue && entry.sourceLoop);
+                    EditorGUILayout.BeginHorizontal();
+                    EditorGUILayout.LabelField(((last-first)/(float)fps).ToString("0.###")+" s · "+
+                        (loops?"Loop":"Once"),EditorStyles.miniLabel);
+                    using(new EditorGUI.DisabledScope(item==null))
+                    {
+                        if(GUILayout.Button("Reset",GUILayout.Width(65)))
+                        {
+                            for(int i=0;i<overrides.arraySize;i++)
+                                if(overrides.GetArrayElementAtIndex(i).FindPropertyRelative("key").stringValue==entry.key)
+                                {
+                                    overrides.DeleteArrayElementAtIndex(i);
+                                    break;
+                                }
+                        }
+                    }
+                    EditorGUILayout.EndHorizontal();
+                }
+                if(!string.IsNullOrEmpty(entry.error))
+                    EditorGUILayout.HelpBox(entry.error,MessageType.Warning);
+                EditorGUILayout.EndVertical();
+            }
         }
     }
 }

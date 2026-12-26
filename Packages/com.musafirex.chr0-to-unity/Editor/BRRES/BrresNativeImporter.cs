@@ -93,6 +93,8 @@ namespace MusafirEx.Brres
         public int animationAxis = 0;
         [Tooltip("Respect source CHR0 looping flags.")]
         public bool animationLoop = true;
+        [Tooltip("Per-CHR0 source range and loop settings; endpoints are inclusive, zero based.")]
+        public List<BrresClipOverride> animationClipOverrides = new List<BrresClipOverride>();
         [Tooltip("Source Absolute keeps CHR0 translations unchanged. Align First Frame To Rest Pose shifts selected bone translation curves so frame 0 matches the external model rig. Opt in only for mismatched animation-only archives.")]
         public BrresChr0TranslationMode animationTranslationMode = BrresChr0TranslationMode.SourceAbsolute;
         [Tooltip("Comma-separated bone names to align (case-insensitive). Default AR-00, AR-01 for Monster Hunter Tri. Leave blank to align all translated bones when the mode is enabled.")]
@@ -128,6 +130,30 @@ namespace MusafirEx.Brres
                 var root = new GameObject(Path.GetFileNameWithoutExtension(context.assetPath));
                 context.AddObjectToAsset("root",root);
                 context.SetMainObject(root);
+
+                // Always list the original CHR0 headers, even if clip generation is
+                // disabled or fails. Store an occurrence key independent of trimming
+                // and of successful-import serial numbers.
+                var animationManifest=ScriptableObject.CreateInstance<BrresAnimationManifest>();
+                animationManifest.name=root.name+"_Animations";
+                context.AddObjectToAsset("brres_animations",animationManifest);
+                var occurrences=new Dictionary<string,int>(StringComparer.Ordinal);
+                foreach(var resource in chr0Resources)
+                {
+                    string sourceName=resource.Name??string.Empty;
+                    int occurrence;
+                    occurrences.TryGetValue(sourceName,out occurrence);
+                    occurrences[sourceName]=occurrence+1;
+                    var entry=new BrresAnimationEntry
+                    {
+                        key=sourceName.Length+":"+sourceName+":"+occurrence,
+                        displayName=string.IsNullOrEmpty(sourceName)?"CHR0":sourceName
+                    };
+                    if(occurrence>0)entry.displayName+=" ("+(occurrence+1)+")";
+                    try { parser.ReadChr0FrameInfo(resource,out entry.frameCount,out entry.sourceLoop); }
+                    catch(Exception ex) { entry.error=ex.Message; }
+                    animationManifest.entries.Add(entry);
+                }
 
                 // Keep stable material slot keys for the Materials Inspector.
                 // A manifest is also generated for BRRES files with no models.
@@ -447,8 +473,10 @@ namespace MusafirEx.Brres
                     }
                     var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     int clipSerial = 0;
+                    int sourceIndex = 0;
                     foreach(var resource in chr0Resources)
                     {
+                        BrresAnimationEntry entry=animationManifest.entries[sourceIndex++];
                         try
                         {
                             byte[] raw = parser.ReadChr0WithSharedStrings(resource);
@@ -480,14 +508,27 @@ namespace MusafirEx.Brres
                                     clipPositionScale=Mathf.Clamp(externalImporter.unitsToMeters,0.000001f,10000f);
                             }
                             bool alignToRest=animationTranslationMode==BrresChr0TranslationMode.AlignFirstFrameToRestPose;
+                            BrresClipOverride clipOverride=animationClipOverrides==null?null:
+                                animationClipOverrides.Find(item=>item!=null && item.key==entry.key);
+                            bool? loopOverride=null;
+                            if(clipOverride!=null)
+                            {
+                                if(clipOverride.loopMode==BrresClipLoopMode.On)loopOverride=true;
+                                else if(clipOverride.loopMode==BrresClipLoopMode.Off)loopOverride=false;
+                            }
                             var clip = CHR0ToUnityAnimConverter.CreateEmbeddedAnimation(raw,unique,rig,
                                 Mathf.Clamp(animationFps,1,120),Mathf.Clamp(animationAxis,0,2),animationLoop,out mapped,
-                                clipPositionScale,alignToRest,animationRestPoseBones);
+                                clipPositionScale,alignToRest,animationRestPoseBones,
+                                clipOverride==null?0:clipOverride.startFrame,
+                                clipOverride==null?-1:clipOverride.endFrame,loopOverride);
+                            entry.displayName=unique;
                             // Legacy Animation requires legacy clips; Mecanim Generic and
                             // Humanoid use non-legacy clips as before.
                             if(rigType==BrresRigType.Legacy)
                             {
                                 clip.legacy=true;
+                                if(loopOverride.HasValue)
+                                    clip.wrapMode=loopOverride.Value?WrapMode.Loop:WrapMode.Once;
                                 if(rig!=null && modelRoots.Contains(rig))
                                 {
                                     Animation animation=rig.GetComponent<Animation>();
@@ -507,6 +548,7 @@ namespace MusafirEx.Brres
                         }
                         catch(Exception ex)
                         {
+                            entry.error=ex.Message;
                             warnings.Add("CHR0 " + resource.Name + " was not imported: " + ex.Message);
                         }
                     }

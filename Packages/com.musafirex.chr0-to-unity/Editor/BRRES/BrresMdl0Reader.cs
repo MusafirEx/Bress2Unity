@@ -168,6 +168,18 @@ namespace MusafirEx.Brres
             result.Sort((a,b)=>a.Offset.CompareTo(b.Offset));
             return result;
         }
+        internal void ReadChr0FrameInfo(Resource resource,out int frameCount,out bool loop)
+        {
+            if(resource==null || resource.Magic!="CHR0" || resource.Length<0x28)
+                throw new InvalidDataException("Truncated CHR0 header");
+            Require(resource.Offset,resource.Length);
+            int offset=resource.Offset;
+            if(U32(offset+8)!=5)throw new NotSupportedException("Only CHR0 v5 is supported");
+            loop=U32(offset+0x24)!=0;
+            frameCount=U16(offset+0x20)+(loop?1:0);
+            if(frameCount<1 || frameCount>20000)throw new InvalidDataException("Invalid CHR0 frame count");
+        }
+
         // Include data from CHR0 offset up to end of BRRES: NW4R names can reference
         // the archive's shared string pool located after the resource's declared size.
         internal byte[] ReadChr0WithSharedStrings(Resource resource)
